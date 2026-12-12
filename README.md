@@ -155,14 +155,16 @@ The integration polls the device every **30 seconds** by default. Each poll esta
 
 ### Connection drops or timeouts
 
-- BLE connections can be unreliable over distance; the integration will auto-reconnect on the next poll cycle (with up to 2 retry attempts)
+- The integration retries on subsequent polls. If it stays disconnected, check whether any adapter or proxy has seen a fresh advertisement from the station since the drop.
 - Check Home Assistant logs for error messages: **Settings > System > Logs**, filter for `private_jack`
 
 ### Connected, but notification characteristic `ee02` was not found
 
 This is different from a scan failure: Home Assistant connected to the station, but could not subscribe to status updates. Check which adapter made the connection in **Settings > Devices & services > Bluetooth**.
 
-If this repeats on a local Linux adapter, BlueZ may be using an old list of services. The error alone does not prove that. See [Bleak's Linux troubleshooting guide](https://bleak.readthedocs.io/en/stable/troubleshooting.html#id4) before removing a device: removal disconnects it and can discard a pairing. This is a host-adapter step; it does not clear an ESPHome proxy's state.
+On a local Linux adapter, distinguish a Bluetooth connection from successful service discovery. If the link closes before `bluetoothctl info <address>` shows `ServicesResolved: yes`, even with Private Jack disabled, discovery is also failing outside the integration. Check the host's Bluetooth logs. In one [Explorer 5000 Plus report](https://github.com/porcupin26/private_jack/pull/16#issuecomment-7657823470), removing the device did not restore discovery; rebooting the HA host did.
+
+If discovery completes but `ee02` is still missing, BlueZ may be using an old list of services. See [Bleak's Linux troubleshooting guide](https://bleak.readthedocs.io/en/stable/troubleshooting.html#id4) before removing a device: removal disconnects it and can discard a pairing. This is a host-adapter step; it does not clear an ESPHome proxy's state.
 
 ### Switches not working
 
