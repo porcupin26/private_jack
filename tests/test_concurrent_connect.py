@@ -59,7 +59,7 @@ async def test_poll_waits_for_control_connection(connection, monkeypatch, stage)
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("error", "expected"),
-    [(RuntimeError, module.UpdateFailed), (asyncio.CancelledError, asyncio.CancelledError)],
+    [(RuntimeError, RuntimeError), (asyncio.CancelledError, asyncio.CancelledError)],
 )
 async def test_retry_after_incomplete_setup(connection, error, expected):
     coordinator, establish = connection

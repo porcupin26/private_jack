@@ -190,8 +190,10 @@ class JackeryBleClient:
         except Exception:
             return None, None, None
 
-    async def connect_with_client(self, client: BleakClient, name: str = "device") -> bool:
-        """Set up an already-connected BleakClient (from establish_connection)."""
+    async def connect_with_client(
+        self, client: BleakClient, name: str = "device", *, raise_on_error: bool = False
+    ) -> bool:
+        """Set up a connected BleakClient; return False on failure unless asked to raise."""
         try:
             if self.client:
                 try:
@@ -206,7 +208,7 @@ class JackeryBleClient:
             return True
         except (Exception, asyncio.CancelledError) as e:
             await self._release_failed_client(client)
-            if isinstance(e, asyncio.CancelledError):
+            if raise_on_error or isinstance(e, asyncio.CancelledError):
                 raise
             error_msg = str(e) if str(e) else type(e).__name__
             _LOGGER.error("Connection setup failed: %s", error_msg)

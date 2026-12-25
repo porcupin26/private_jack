@@ -50,6 +50,7 @@
     }
   },
   "exceptions": {
-    "auto_power_off_unconfirmed": { "message": "The station did not confirm the requested auto power-off timer." }
+    "auto_power_off_unconfirmed": { "message": "The station did not confirm the requested auto power-off timer." },
+    "control_send_failed": { "message": "Could not send the Bluetooth command to {device}." }
   }
 }

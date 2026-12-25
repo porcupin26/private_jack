@@ -12,6 +12,7 @@ from bleak_retry_connector import establish_connection
 
 from homeassistant.components.bluetooth import async_ble_device_from_address
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
@@ -102,8 +103,7 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             BleakClient, ble_device, self._device_name
         )
 
-        if not await jackery_client.connect_with_client(client, self._device_name):
-            raise UpdateFailed(f"Failed to connect to {self._device_name}")
+        await jackery_client.connect_with_client(client, self._device_name, raise_on_error=True)
 
         self._client = jackery_client
         self._connected = True
@@ -172,8 +172,16 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             # HA serializes polls; keep the next control write behind this one's readback.
             async with self._control_lock:
-                await self._ensure_connected()
-                await self._client.send_command(command_hex, wait_response=False)
+                try:
+                    await self._ensure_connected()
+                    await self._client.send_command(command_hex, wait_response=False)
+                except Exception as err:
+                    raise HomeAssistantError(
+                        translation_domain=DOMAIN,
+                        translation_key="control_send_failed",
+                        translation_placeholders={"device": self.device_name},
+                    ) from err
+
                 await asyncio.sleep(0.5)
                 if expected_state is not None:
                     # A debounced request can return before the next poll runs.
@@ -190,8 +198,10 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     return type(actual) is int and actual == expected
                 await self.async_request_refresh()
                 return True
+        except HomeAssistantError:
+            raise
         except Exception as e:
-            _LOGGER.error("Failed to send command: %s", e)
+            _LOGGER.error("Failed to refresh after sending command: %s", e)
             return False
 
     async def async_shutdown(self) -> None:
