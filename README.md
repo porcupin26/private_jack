@@ -10,6 +10,8 @@ Tested with the **Jackery Explorer 240 and Explorer 5000**, but should work with
 
 The **Explorer 5000 Plus** (model code 13) is confirmed working as well.
 
+The **Explorer 1000 v2** (JE-1000D, model code 8) is [reported](https://github.com/porcupin26/private_jack/issues/20) to work with the same RC4 protocol and advertisement-derived key, tested with a separate implementation based on this project.
+
 ## Features
 
 - Auto-discovery of Jackery devices via BLE scan
@@ -31,7 +33,7 @@ The **Explorer 5000 Plus** (model code 13) is confirmed working as well.
 | 5 | E1000Plus | Y | Y | Y | Y | Y | N |
 | 6 | E700Plus | Y | Y | N | Y | Y | N |
 | 7 | E280Plus | Y | N | Y | Y | Y | N |
-| 8 | E1000Pro2 | Y | N | Y | Y | Y | Y |
+| 8 | E1000Pro2 / E1000 v2 | Y | N | Y | Y | Y | Y |
 | 9 | E240 | Y | N | N | Y | N | Y |
 | 10 | E600Plus | Y | N | Y | Y | Y | Y |
 | 12 | E2000Pro2 | Y | N | Y | Y | Y | Y |
@@ -45,6 +47,8 @@ The **Explorer 5000 Plus** (model code 13) is confirmed working as well.
 | 20 | HP3600 | Y | N | Y | N | Y | N |
 | 21 | E1500V2 | Y | N | Y | Y | Y | N |
 | 22 | HP5000Plus | Y | Y | Y | N | Y | N |
+
+**Model names** can differ between Jackery app versions and regions. For example, model code 8 also appears as "E1000" and is used by the Explorer 1000 v2.
 
 **Encryption:** Models 20 (HP3600) and 21 (E1500V2) use AES-128-CBC. All other portable models use RC4. Box/stationary devices use AES-128-CBC. The integration auto-detects the correct encryption method.
 
