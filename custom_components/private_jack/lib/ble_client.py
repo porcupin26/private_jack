@@ -16,6 +16,7 @@ from .crypto import (
     PortableRC4Encryption,
     AutoDetectEncryption,
     EncryptionType,
+    get_encryption_handler,
 )
 from .crc import crc16
 
@@ -239,16 +240,10 @@ class JackeryBleClient:
         """Configure encryption based on current settings."""
         if not self.encryption_key:
             return
-        if self.device_type == "box":
-            self.encryption = BoxEncryption(self.encryption_key, key_is_base64=self.key_is_base64)
-        elif self.model_code in (20, 21):
-            self.encryption = PortableAESEncryption(self.encryption_key, key_is_base64=self.key_is_base64)
-        elif self.model_code is not None:
-            self.encryption = PortableRC4Encryption(self.encryption_key, key_is_base64=self.key_is_base64)
-        else:
-            self.encryption = AutoDetectEncryption(
-                self.encryption_key, key_is_base64=self.key_is_base64, device_type="portable"
-            )
+        self.encryption = get_encryption_handler(
+            self.device_type, self.encryption_key,
+            key_is_base64=self.key_is_base64, model_code=self.model_code,
+        )
 
     async def connect(self, device: JackeryDevice, retries: int = 2) -> bool:
         """Connect to a Jackery device with retry logic."""
@@ -281,14 +276,8 @@ class JackeryBleClient:
                 if key_to_use:
                     self.encryption_key = key_to_use
                     self.key_is_base64 = key_is_b64
-                    if self.device_type == "box":
-                        self.encryption = BoxEncryption(key_to_use, key_is_base64=key_is_b64)
-                    else:
-                        model_code = device.model_code
-                        if model_code in (20, 21):
-                            self.encryption = PortableAESEncryption(key_to_use, key_is_base64=key_is_b64)
-                        else:
-                            self.encryption = PortableRC4Encryption(key_to_use, key_is_base64=key_is_b64)
+                    self.model_code = device.model_code
+                    self._setup_encryption()
 
                 await self.client.start_notify(BleUUIDs.CHAR_DATA_NOTIFY, self._handle_notification)
                 _LOGGER.debug("Connected to %s", device.name)
@@ -324,16 +313,7 @@ class JackeryBleClient:
                 if not self.client.is_connected:
                     raise RuntimeError("connect() returned but not connected")
 
-                if self.encryption_key:
-                    if self.device_type == "box":
-                        self.encryption = BoxEncryption(self.encryption_key, key_is_base64=self.key_is_base64)
-                    elif self.model_code in (20, 21):
-                        self.encryption = PortableAESEncryption(self.encryption_key, key_is_base64=self.key_is_base64)
-                    elif self.model_code is not None:
-                        self.encryption = PortableRC4Encryption(self.encryption_key, key_is_base64=self.key_is_base64)
-                    else:
-                        self.encryption = AutoDetectEncryption(self.encryption_key, key_is_base64=self.key_is_base64, device_type="portable")
-
+                self._setup_encryption()
                 await self.client.start_notify(BleUUIDs.CHAR_DATA_NOTIFY, self._handle_notification)
                 _LOGGER.debug("Connected to %s", address)
                 return True
@@ -507,7 +487,9 @@ class JackeryBleClient:
             try:
                 await asyncio.wait_for(self._response_event.wait(), timeout=2.0)
                 if self._last_response:
-                    self.encryption.set_detected_type(enc_type)
+                    # The reply may be unsolicited, so trust the cipher that decrypted it.
+                    if not self.encryption.detected_type:
+                        self.encryption.set_detected_type(enc_type)
                     self._encryption_logged = True
                     return self._last_response
             except asyncio.TimeoutError:
@@ -573,7 +555,8 @@ class JackeryBleClient:
             await asyncio.sleep(2.0)
 
             if responses_this_attempt:
-                self.encryption.set_detected_type(enc_type)
+                if not self.encryption.detected_type:
+                    self.encryption.set_detected_type(enc_type)
                 self._encryption_logged = True
                 all_responses.extend(responses_this_attempt)
                 remaining_time = collect_time - 2.0
@@ -581,6 +564,11 @@ class JackeryBleClient:
                     await asyncio.sleep(remaining_time)
                 return all_responses
         return all_responses
+
+    @property
+    def needs_encryption_detection(self) -> bool:
+        """Return True while the cipher for this device is still unknown."""
+        return isinstance(self.encryption, AutoDetectEncryption) and not self.encryption.detected_type
 
     async def send_heartbeat(self):
         """Send a heartbeat to keep the connection alive."""

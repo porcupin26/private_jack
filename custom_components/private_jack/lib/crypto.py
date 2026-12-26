@@ -164,8 +164,9 @@ class PortableRC4Encryption:
 
 PortableEncryption = PortableRC4Encryption
 
-# HP3600 (code 20) and E1500V2 (code 21) use AES, others use RC4
+# HP3600 (code 20) and E1500V2 (code 21) use AES. Codes in neither set are auto-detected.
 AES_MODEL_CODES = {20, 21}
+RC4_MODEL_CODES = {1, 2, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 22}
 
 
 class EncryptionType:
@@ -189,9 +190,11 @@ def get_encryption_handler(device_type: str, key: str, key_is_base64: bool = Fal
             return PortableRC4Encryption(key, key_is_base64=key_is_base64)
     if device_type.lower() == "box":
         return BoxEncryption(key, key_is_base64=key_is_base64)
-    if model_code is not None and model_code in AES_MODEL_CODES:
+    if model_code in AES_MODEL_CODES:
         return PortableAESEncryption(key, key_is_base64=key_is_base64)
-    return PortableRC4Encryption(key, key_is_base64=key_is_base64)
+    if model_code in RC4_MODEL_CODES:
+        return PortableRC4Encryption(key, key_is_base64=key_is_base64)
+    return AutoDetectEncryption(key, key_is_base64=key_is_base64, device_type="portable")
 
 
 class AutoDetectEncryption:
@@ -243,8 +246,7 @@ class AutoDetectEncryption:
             result = self._detected_handler.decrypt(encrypted_data)
             if result:
                 return result
-            self._detected_type = None
-            self._detected_handler = None
+            # Keep the detected type: one corrupt packet must not change how we send.
         for enc_type, handler in self._handlers:
             try:
                 result = handler.decrypt(encrypted_data)
