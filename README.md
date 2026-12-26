@@ -50,7 +50,7 @@ The **Explorer 1000 v2** (JE-1000D, model code 8) is [reported](https://github.c
 
 **Model names** can differ between Jackery app versions and regions. For example, model code 8 also appears as "E1000" and is used by the Explorer 1000 v2.
 
-**Encryption:** Models 20 (HP3600) and 21 (E1500V2) use AES-128-CBC. All other portable models use RC4. Box/stationary devices use AES-128-CBC. The integration auto-detects the correct encryption method.
+**Encryption:** Models 20 (HP3600) and 21 (E1500V2) use AES-128-CBC. The other portable models in the table use RC4. Box/stationary devices use AES-128-CBC. For model codes not in the table, the integration tries RC4 and then AES.
 
 **Split DC models** (5, 6, 13, 22) expose separate USB and car DC outputs instead of a single DC switch.
 

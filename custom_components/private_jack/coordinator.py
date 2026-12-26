@@ -108,6 +108,13 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._client = jackery_client
         self._connected = True
 
+        # Writes without a reply can't detect the cipher, so settle it before any are sent.
+        if jackery_client.needs_encryption_detection:
+            try:
+                await jackery_client.send_command(self._command_builder.query_device_property())
+            except Exception as e:
+                _LOGGER.debug("Encryption detection failed: %s", e)
+
         # Sync time after connecting
         try:
             utc_offset = -time.timezone if time.daylight == 0 else -time.altzone
