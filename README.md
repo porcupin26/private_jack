@@ -47,7 +47,7 @@ The **Explorer 1000 v2** (JE-1000D, model code 8) is [reported](https://github.c
 | 20 | HP3600 | Y | N | Y | N | Y | N |
 | 21 | E1500V2 | Y | N | Y | Y | Y | N |
 | 22 | HP5000Plus | Y | Y | Y | N | Y | N |
-| 27 | E2000Plus (newer version, [needs a key](#bluetooth-key-for-newer-models)) | Y | N | Y (2 outputs) | ? | ? | ? |
+| 27 | E2000Plus (newer version, [needs a key](#bluetooth-key-for-newer-models)) | Y | N | Y (2 outputs) | Y | ? | Y |
 
 **Model names** can differ between Jackery app versions and regions. For example, model code 8 also appears as "E1000" and is used by the Explorer 1000 v2.
 
