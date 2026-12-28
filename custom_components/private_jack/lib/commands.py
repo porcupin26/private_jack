@@ -60,6 +60,25 @@ class MsgType(IntEnum):
     TIME_SYNC = 8
 
 
+# Action IDs used by stations with a cloud-issued key.
+CLOUD_KEY_ACTIONS = {
+    ActionId.DEVICE_PROPERTY: 6,
+    ActionId.OUTPUT_DC: 10,
+    ActionId.OUTPUT_DC_USB: 11,
+    ActionId.OUTPUT_DC_CAR: 12,
+    ActionId.OUTPUT_AC: 13,
+    ActionId.LIGHT_MODE: 17,
+    ActionId.SCREEN_TIME: 18,
+    ActionId.AUTO_SHUTDOWN: 19,
+    ActionId.POWER_MODE: 20,
+    ActionId.CHARGE_MODEL: 21,
+    ActionId.BATTERY_MODEL: 22,
+    ActionId.SUPER_CHARGE: 23,
+    ActionId.UPS_MODE: 24,
+    ActionId.TIME_SYNC: 25,
+}
+
+
 class CommandBuilder:
     """Builds BLE commands for Jackery devices."""
 
@@ -102,6 +121,10 @@ class CommandBuilder:
 
     def set_ac_output(self, enabled: bool) -> str:
         return self.build_command(ActionId.OUTPUT_AC, MsgType.SET_CONTROL, compact_json({"oac": 1 if enabled else 0}))
+
+    def set_ac_line_output(self, line: int, enabled: bool) -> str:
+        """Switch one AC output on a station that controls them separately."""
+        return self.build_command(ActionId.OUTPUT_AC, MsgType.SET_CONTROL, compact_json({f"oacl{line}": 1 if enabled else 0}))
 
     def set_light_mode(self, mode: int) -> str:
         return self.build_command(ActionId.LIGHT_MODE, MsgType.SET_CONTROL, compact_json({"lm": mode}))
@@ -162,3 +185,15 @@ class CommandBuilder:
 
     def connect_wifi(self, ssid: str, password: str) -> str:
         return self.build_command(ActionId.WIFI_CONNECT, MsgType.SET_WIFI, compact_json({"s": ssid, "p": password}))
+
+
+class CloudKeyCommandBuilder(CommandBuilder):
+    """Builds commands for stations that use CloudKeyEncryption."""
+
+    def build_command(self, action_id: int, msg_type: int, body: str = "") -> str:
+        if action_id not in CLOUD_KEY_ACTIONS:
+            raise ValueError(f"Action {action_id} is not supported on this station")
+        data = (body or "{}").encode("utf-8")
+        # Version, page, page count, action, message type, a constant 1, body length.
+        header = (1, 1, 1, CLOUD_KEY_ACTIONS[action_id], msg_type, 1, len(data))
+        return ("DFED" + "".join(format(field, "04x") for field in header) + data.hex()).upper()

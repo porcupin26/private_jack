@@ -189,6 +189,9 @@ async def async_setup_entry(
             enabled_default=description.key not in disabled_keys,
         )
         for description in ALL_SENSOR_DESCRIPTIONS
+        if not coordinator.uses_bluetooth_key
+        or description.key == "_solar_input"
+        or description.key in (coordinator.data or {})
     ]
     entities.append(JackeryBleSignalSensor(coordinator, config_entry))
     async_add_entities(entities)

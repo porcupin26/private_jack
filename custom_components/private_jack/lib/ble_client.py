@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import struct
 from typing import Optional, Callable, Dict, Any
 from dataclasses import dataclass
 
@@ -15,6 +16,7 @@ from .crypto import (
     PortableAESEncryption,
     PortableRC4Encryption,
     AutoDetectEncryption,
+    CloudKeyEncryption,
     EncryptionType,
     get_encryption_handler,
 )
@@ -57,8 +59,13 @@ class JackeryDevice:
 class JackeryBleClient:
     """BLE client for communicating with Jackery solar generators."""
 
+    # True after a message that couldn't be decrypted, until one can.
+    decryption_failed: bool = False
+
     def __init__(self, encryption_key: Optional[str] = None, device_type: str = "portable",
-                 key_is_base64: bool = False, model_code: Optional[int] = None):
+                 key_is_base64: bool = False, model_code: Optional[int] = None,
+                 bluetooth_key: Optional[str] = None):
+        self.bluetooth_key = bluetooth_key
         self.client: Optional[BleakClient] = None
         self.device: Optional[JackeryDevice] = None
         self.encryption = None
@@ -238,6 +245,9 @@ class JackeryBleClient:
 
     def _setup_encryption(self) -> None:
         """Configure encryption based on current settings."""
+        if self.bluetooth_key:
+            self.encryption = CloudKeyEncryption(self.bluetooth_key)
+            return
         if not self.encryption_key:
             return
         self.encryption = get_encryption_handler(
@@ -367,7 +377,10 @@ class JackeryBleClient:
         """Handle incoming BLE notifications."""
         if self.encryption:
             decrypted = self.encryption.decrypt(data)
-            if decrypted:
+            self.decryption_failed = not decrypted
+            if decrypted and isinstance(self.encryption, CloudKeyEncryption):
+                self._handle_cloud_key_message(bytes.fromhex(decrypted))
+            elif decrypted:
                 if not self._encryption_logged and isinstance(self.encryption, AutoDetectEncryption) and self.encryption.detected_type:
                     _LOGGER.debug("Detected encryption type: %s", self.encryption.detected_type)
                     self._encryption_logged = True
@@ -383,6 +396,32 @@ class JackeryBleClient:
         else:
             self._last_response = data.hex()
             self._response_event.set()
+
+    def _handle_cloud_key_message(self, message: bytes):
+        """Join the pages of a reply, then pass on its JSON body."""
+        header, body = message[2:16], message[16:]
+        if len(header) < 14:
+            _LOGGER.debug("Short message: %d bytes", len(message))
+            return
+        _version, page, count, action_id, msg_type, _, length = struct.unpack(">7H", header)
+        if not 1 <= page <= count or len(body) != length:
+            _LOGGER.debug("Invalid message header: %s", header.hex())
+            return
+        pages = self._packet_buffer.setdefault((action_id, msg_type, count), {})
+        pages[page] = body
+        if len(pages) < count:
+            return
+        del self._packet_buffer[(action_id, msg_type, count)]
+        body = b"".join(pages[i] for i in range(1, count + 1))
+        self._last_response = body.hex()
+        self._response_event.set()
+        try:
+            parsed = json.loads(body)
+        except ValueError as e:
+            _LOGGER.debug("JSON parse error: %s", e)
+            return
+        if self._notification_callback and isinstance(parsed, dict):
+            self._notification_callback({**parsed, "_actionId": action_id})
 
     def _handle_multi_packet(self, decrypted: str):
         try:

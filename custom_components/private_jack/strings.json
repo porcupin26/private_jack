@@ -7,11 +7,31 @@
         "data": {
           "device": "Device"
         }
+      },
+      "bluetooth_key": {
+        "title": "Bluetooth key",
+        "description": "Newer stations only accept a key issued by Jackery for that unit. The README explains how to get it. Leave this empty to try the automatic key; that does not work for model code 27.",
+        "data": {
+          "bluetooth_key": "Bluetooth key"
+        }
+      },
+      "reconfigure": {
+        "title": "Bluetooth key",
+        "description": "Newer stations only accept a key issued by Jackery for that unit. The README explains how to get it. Leave this empty to try the automatic key; that does not work for model code 27.",
+        "data": {
+          "bluetooth_key": "Bluetooth key"
+        }
       }
+    },
+    "abort": {
+      "already_configured": "This station is already set up.",
+      "reconfigure_successful": "The Bluetooth key was updated."
     },
     "error": {
       "scan_failed": "Bluetooth scan failed. Make sure Bluetooth is enabled.",
-      "no_devices_found": "No Jackery devices found. Make sure the device is powered on and nearby."
+      "no_devices_found": "No Jackery devices found. Make sure the device is powered on and nearby.",
+      "key_required": "This model needs its Bluetooth key.",
+      "invalid_key": "This is not a valid Bluetooth key. Copy the whole value, including any = at the end."
     }
   },
   "entity": {
@@ -35,6 +55,8 @@
     },
     "switch": {
       "ac_output": { "name": "AC Output" },
+      "ac_output_1": { "name": "AC Output 1" },
+      "ac_output_2": { "name": "AC Output 2" },
       "dc_output": { "name": "DC Output" },
       "usb_output": { "name": "USB Output" },
       "car_output": { "name": "Car Output" },

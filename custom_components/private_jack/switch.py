@@ -36,6 +36,22 @@ SWITCH_DESCRIPTIONS: list[JackerySwitchEntityDescription] = [
         command_off=lambda cb: cb.set_ac_output(False),
     ),
     JackerySwitchEntityDescription(
+        key="ac_output_1",
+        translation_key="ac_output_1",
+        icon="mdi:power-plug",
+        state_key="oacl1",
+        command_on=lambda cb: cb.set_ac_line_output(1, True),
+        command_off=lambda cb: cb.set_ac_line_output(1, False),
+    ),
+    JackerySwitchEntityDescription(
+        key="ac_output_2",
+        translation_key="ac_output_2",
+        icon="mdi:power-plug",
+        state_key="oacl2",
+        command_on=lambda cb: cb.set_ac_line_output(2, True),
+        command_off=lambda cb: cb.set_ac_line_output(2, False),
+    ),
+    JackerySwitchEntityDescription(
         key="dc_output",
         translation_key="dc_output",
         icon="mdi:car-battery",
@@ -78,6 +94,19 @@ SWITCH_DESCRIPTIONS: list[JackerySwitchEntityDescription] = [
 ]
 
 
+AC_LINE_KEYS = {"oacl1", "oacl2"}
+
+
+def _supported(coordinator: JackeryBleCoordinator, state_key: str) -> bool:
+    """Newer stations report what they have; older ones get every switch except AC 1/2."""
+    if not coordinator.uses_bluetooth_key:
+        return state_key not in AC_LINE_KEYS
+    data = coordinator.data or {}
+    if state_key == "oac" and AC_LINE_KEYS & data.keys():
+        return False
+    return state_key in data
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: ConfigEntry,
@@ -89,6 +118,7 @@ async def async_setup_entry(
     entities = [
         JackeryBleSwitch(coordinator, description, config_entry)
         for description in SWITCH_DESCRIPTIONS
+        if _supported(coordinator, description.state_key)
     ]
     async_add_entities(entities)
 

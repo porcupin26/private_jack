@@ -21,11 +21,12 @@ from .const import (
     CONF_DEVICE_NAME,
     CONF_DEVICE_TYPE,
     CONF_ENCRYPTION_KEY,
+    CONF_BLUETOOTH_KEY,
     CONF_MODEL_CODE,
     DEFAULT_UPDATE_INTERVAL,
 )
 from .lib.ble_client import JackeryBleClient, JackeryDevice
-from .lib.commands import CommandBuilder
+from .lib.commands import CLOUD_KEY_ACTIONS, ActionId, CloudKeyCommandBuilder, CommandBuilder
 from .lib.parser import DeviceDataParser
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,7 +51,11 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._client: Optional[JackeryBleClient] = None
         self._connect_lock = asyncio.Lock()
         self._control_lock = asyncio.Lock()
-        self._command_builder = CommandBuilder(self._device_type)
+        self._bluetooth_key: Optional[str] = config_data.get(CONF_BLUETOOTH_KEY)
+        self._command_builder = (
+            CloudKeyCommandBuilder(self._device_type) if self._bluetooth_key
+            else CommandBuilder(self._device_type)
+        )
         self._parser = DeviceDataParser(self._device_type)
         self._connected = False
 
@@ -69,6 +74,11 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @property
     def model_code(self) -> Optional[int]:
         return self._model_code
+
+    @property
+    def uses_bluetooth_key(self) -> bool:
+        """Return True for newer stations, which report every setting they support."""
+        return bool(self._bluetooth_key)
 
     @property
     def command_builder(self) -> CommandBuilder:
@@ -97,6 +107,7 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             device_type=self._device_type,
             key_is_base64=True if self._encryption_key else False,
             model_code=self._model_code,
+            bluetooth_key=self._bluetooth_key,
         )
 
         client = await establish_connection(
@@ -141,6 +152,14 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except RuntimeError as err:
             self._connected = False
             raise UpdateFailed(f"Communication error: {err}") from err
+
+        if self._bluetooth_key:
+            if not responses and self._client.decryption_failed:
+                raise UpdateFailed("Could not decrypt the reply. Check the Bluetooth key")
+            # Changes are also pushed on their own; those alone are not a full status.
+            status_action = CLOUD_KEY_ACTIONS[ActionId.DEVICE_PROPERTY]
+            if not any(response.get("_actionId") == status_action for response in responses):
+                raise UpdateFailed("No complete status from device")
 
         if not responses:
             raise UpdateFailed("No response from device")
