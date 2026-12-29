@@ -6,9 +6,10 @@ import random
 from typing import Optional
 
 from Crypto.Cipher import AES
+from Crypto.Random import get_random_bytes
 from Crypto.Util.Padding import pad, unpad
 
-from .crc import crc16
+from .crc import crc16, crc16_bytes
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -164,8 +165,50 @@ class PortableRC4Encryption:
 
 PortableEncryption = PortableRC4Encryption
 
-# HP3600 (code 20) and E1500V2 (code 21) use AES, others use RC4
+
+def decode_bluetooth_key(value: str) -> bytes:
+    """Decode a key issued by Jackery's cloud; raise ValueError if it can't be one."""
+    key = base64.b64decode(value.strip(), validate=True)
+    if len(key) not in (16, 24, 32):
+        raise ValueError("Bluetooth key must be 16, 24 or 32 bytes")
+    return key
+
+
+class CloudKeyEncryption:
+    """AES-CBC with a random IV in front of each message, used by newer stations."""
+
+    MAGIC_PREFIX = bytes.fromhex("DFED")
+
+    def __init__(self, key: str):
+        self.key_bytes = decode_bluetooth_key(key)
+
+    def encrypt(self, data: str) -> str:
+        plaintext = bytes.fromhex(data) + get_random_bytes(2)
+        plaintext += bytes.fromhex(crc16_bytes(plaintext))
+        iv = get_random_bytes(AES.block_size)
+        cipher = AES.new(self.key_bytes, AES.MODE_CBC, iv)
+        return (iv + cipher.encrypt(pad(plaintext, AES.block_size))).hex().upper()
+
+    def decrypt(self, encrypted_data: bytes) -> Optional[str]:
+        """Return the message without its random suffix and CRC, or None if invalid."""
+        try:
+            iv, body = encrypted_data[:AES.block_size], encrypted_data[AES.block_size:]
+            cipher = AES.new(self.key_bytes, AES.MODE_CBC, iv)
+            plaintext = unpad(cipher.decrypt(body), AES.block_size)
+        except ValueError as e:
+            _LOGGER.debug("Decryption error: %s", e)
+            return None
+        if not plaintext.startswith(self.MAGIC_PREFIX):
+            return None
+        if bytes.fromhex(crc16_bytes(plaintext[:-2])) != plaintext[-2:]:
+            return None
+        return plaintext[:-4].hex().upper()
+
+# HP3600 (code 20) and E1500V2 (code 21) use AES. Codes in neither set are auto-detected.
 AES_MODEL_CODES = {20, 21}
+# These only answer to the key issued by Jackery's cloud, using CloudKeyEncryption.
+CLOUD_KEY_MODEL_CODES = {27}
+RC4_MODEL_CODES = {1, 2, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 22}
 
 
 class EncryptionType:
@@ -189,9 +232,11 @@ def get_encryption_handler(device_type: str, key: str, key_is_base64: bool = Fal
             return PortableRC4Encryption(key, key_is_base64=key_is_base64)
     if device_type.lower() == "box":
         return BoxEncryption(key, key_is_base64=key_is_base64)
-    if model_code is not None and model_code in AES_MODEL_CODES:
+    if model_code in AES_MODEL_CODES:
         return PortableAESEncryption(key, key_is_base64=key_is_base64)
-    return PortableRC4Encryption(key, key_is_base64=key_is_base64)
+    if model_code in RC4_MODEL_CODES:
+        return PortableRC4Encryption(key, key_is_base64=key_is_base64)
+    return AutoDetectEncryption(key, key_is_base64=key_is_base64, device_type="portable")
 
 
 class AutoDetectEncryption:
@@ -243,8 +288,7 @@ class AutoDetectEncryption:
             result = self._detected_handler.decrypt(encrypted_data)
             if result:
                 return result
-            self._detected_type = None
-            self._detected_handler = None
+            # Keep the detected type: one corrupt packet must not change how we send.
         for enc_type, handler in self._handlers:
             try:
                 result = handler.decrypt(encrypted_data)

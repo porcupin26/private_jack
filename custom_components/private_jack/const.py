@@ -7,6 +7,7 @@ CONF_DEVICE_NAME = "device_name"
 CONF_DEVICE_SN = "device_sn"
 CONF_DEVICE_TYPE = "device_type"
 CONF_ENCRYPTION_KEY = "encryption_key"
+CONF_BLUETOOTH_KEY = "bluetooth_key"
 CONF_MODEL_CODE = "model_code"
 
 DEFAULT_SCAN_TIMEOUT = 10.0

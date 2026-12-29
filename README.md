@@ -47,10 +47,11 @@ The **Explorer 1000 v2** (JE-1000D, model code 8) is [reported](https://github.c
 | 20 | HP3600 | Y | N | Y | N | Y | N |
 | 21 | E1500V2 | Y | N | Y | Y | Y | N |
 | 22 | HP5000Plus | Y | Y | Y | N | Y | N |
+| 27 | E2000Plus (newer version, [needs a key](#bluetooth-key-for-newer-models)) | Y | N | Y (2 outputs) | Y | ? | Y |
 
 **Model names** can differ between Jackery app versions and regions. For example, model code 8 also appears as "E1000" and is used by the Explorer 1000 v2.
 
-**Encryption:** Models 20 (HP3600) and 21 (E1500V2) use AES-128-CBC. All other portable models use RC4. Box/stationary devices use AES-128-CBC. The integration auto-detects the correct encryption method.
+**Encryption:** Models 20 (HP3600) and 21 (E1500V2) use AES-128-CBC. The other portable models in the table use RC4. Box/stationary devices use AES-128-CBC. For model codes not in the table, the integration tries RC4 and then AES. Model 27, and possibly other newer models or firmware, use AES with a key issued by Jackery instead.
 
 **Split DC models** (5, 6, 13, 22) expose separate USB and car DC outputs instead of a single DC switch.
 
@@ -102,7 +103,22 @@ config/
 5. Select your device from the list
 6. The integration will automatically derive the encryption key and set up the device
 
-No manual configuration of addresses or encryption keys is needed.
+Most models need no manual configuration of addresses or encryption keys.
+
+### Bluetooth key for newer models
+
+Some newer stations, such as model code 27, only accept a key that Jackery's cloud issues for each unit. You fetch it once; Private Jack itself never contacts Jackery.
+
+One way to get it is [jackerymon](https://github.com/charlieh0tel/jackerymon), a separate project for Linux:
+
+1. Add the station to your account in the Jackery app.
+2. Run `jackerymon key` near the station. It asks for your Jackery login. Don't use `--bind`, because that can change which account owns the unit.
+3. Copy the `bluetoothKey` value from the file it saves.
+4. Paste it when Private Jack asks for it. If the station is already set up, open its menu under **Settings > Devices & Services > Private Jack** and choose **Reconfigure**.
+
+Keep the key private: anyone nearby who has it can control your station.
+
+If a model 20 or 21 station connects but its replies can't be decrypted, its key may be worth trying too. This hasn't been confirmed.
 
 ## Entities
 
@@ -127,6 +143,7 @@ No manual configuration of addresses or encryption keys is needed.
 | Entity | Description |
 |--------|-------------|
 | AC Output | Turn the AC inverter on/off |
+| AC Output 1 / 2 | Turn each AC output on/off, on stations that control them separately |
 | DC Output | Turn the DC output on/off (single DC models) |
 | USB Output | Turn the USB ports on/off (split DC models) |
 | Car Output | Turn the car DC output on/off (split DC models) |
@@ -193,7 +210,7 @@ Restart Home Assistant after changing the log level.
 ## How It Works
 
 1. **Discovery**: Scans for BLE devices with known Jackery name prefixes (HT, JACKERY, JK, EXPLORER)
-2. **Key Derivation**: Extracts the device serial number from manufacturer data, decrypts the service data using RC4, and derives an encryption key from the serial number suffix, device GUID, and a static salt
+2. **Key Derivation**: Extracts the device serial number from manufacturer data, decrypts the service data using RC4, and derives an encryption key from the serial number suffix, device GUID, and a static salt. Some newer models use a [key issued by Jackery](#bluetooth-key-for-newer-models) instead
 3. **Connection**: Connects via BLE GATT with retry logic, subscribes to notification characteristic for responses
 4. **Encryption**: Commands are encrypted (RC4 or AES depending on model) before sending; responses are decrypted and validated via CRC-16
 5. **Polling**: A `DataUpdateCoordinator` queries device properties every 30 seconds and updates all sensor/switch/select entities
