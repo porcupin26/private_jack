@@ -15,7 +15,7 @@ The **Explorer 1000 v2** (JE-1000D, model code 8) is [reported](https://github.c
 ## Features
 
 - Auto-discovery of Jackery devices via BLE scan
-- Automatic encryption key derivation from BLE advertisements (no manual key entry)
+- Automatic encryption key derivation from BLE advertisements for most models; [some newer stations need a key from Jackery](#bluetooth-key-for-newer-models)
 - Real-time sensor data (battery, power, temperature, voltage, frequency)
 - Switch controls for AC, DC, USB, car output, UPS mode, and super charge
 - Select controls for light mode, charge mode, battery save, and energy saving timer
@@ -107,7 +107,32 @@ Most models need no manual configuration of addresses or encryption keys.
 
 ### Bluetooth key for newer models
 
-Some newer stations, such as model code 27, only accept a key that Jackery's cloud issues for each unit. You fetch it once; Private Jack itself never contacts Jackery.
+Some newer stations only accept a key that Jackery's cloud issues for each unit. Private Jack can't work this key out, so you have to fetch it once and paste it in.
+
+**Which stations need it**
+
+"v2" in the name doesn't tell you whether a station needs a key:
+
+| Station | Needs a key? |
+|---|---|
+| Explorer 2000 Plus, newer version (model code 27) | Yes, confirmed on a real station |
+| Explorer 1000 v2 (model code 8) | No, [reported](https://github.com/porcupin26/private_jack/issues/20) to work without one |
+| Explorer 1500 v2 (model code 21) | Unconfirmed, see [#12](https://github.com/porcupin26/private_jack/issues/12) |
+| Explorer 3600 Plus / HP3600 (model code 20) | Unconfirmed, see [#21](https://github.com/porcupin26/private_jack/issues/21) |
+| Explorer 2000 v2 and 3000 v2 | Unconfirmed, see [#11](https://github.com/porcupin26/private_jack/issues/11) |
+
+**Why it's needed**
+
+Older stations use a key that can be worked out from what they broadcast over Bluetooth, so Private Jack does that for you. The newer ones use a separate key for each unit, which Jackery's cloud gives to the app after you log in. We haven't found a way to work it out from the broadcast or the serial number. Jackery hasn't told us why it changed this, but one effect is that being nearby is no longer enough to control the station.
+
+**What to know before you fetch it**
+
+- Fetching the key needs internet access and your Jackery login. After that, Private Jack talks to the station only over Bluetooth.
+- Private Jack never contacts Jackery and never asks for your Jackery password. It stores only the key, in your Home Assistant configuration, so your backups contain it too.
+- The tool below is a separate, unofficial project, and it sends your login to Jackery's servers. Neither project is affiliated with Jackery, and Jackery could change or block this at any time.
+- Each key works for one station only.
+
+**How to get it**
 
 One way to get it is [jackerymon](https://github.com/charlieh0tel/jackerymon), a separate project for Linux:
 
@@ -118,7 +143,7 @@ One way to get it is [jackerymon](https://github.com/charlieh0tel/jackerymon), a
 
 Keep the key private: anyone nearby who has it can control your station.
 
-If a model 20 or 21 station connects but its replies can't be decrypted, its key may be worth trying too. This hasn't been confirmed.
+If one of the unconfirmed stations above connects but its replies can't be decrypted, its key may be worth trying. Please report the result in the linked issue, without posting the key.
 
 ## Entities
 
