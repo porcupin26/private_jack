@@ -51,7 +51,7 @@ The **Explorer 1000 v2** (JE-1000D, model code 8) is [reported](https://github.c
 
 **Model names** can differ between Jackery app versions and regions. For example, model code 8 also appears as "E1000" and is used by the Explorer 1000 v2.
 
-**Encryption:** Models 20 (HP3600) and 21 (E1500V2) use AES-128-CBC. The other portable models in the table use RC4. Box/stationary devices use AES-128-CBC. For model codes not in the table, the integration tries RC4 and then AES. Model 27, and possibly other newer models or firmware, use AES with a key issued by Jackery instead.
+**Encryption:** Models 20 (HP3600) and 21 (E1500V2) use AES-128-CBC. Model 20, and possibly 21, needs a [key issued by Jackery](#bluetooth-key-for-newer-models). The other portable models in the table use RC4. Box/stationary devices use AES-128-CBC. For model codes not in the table, the integration tries RC4 and then AES. Model 27, and possibly other newer models or firmware, use AES with a key issued by Jackery instead.
 
 **Split DC models** (5, 6, 13, 22) expose separate USB and car DC outputs instead of a single DC switch.
 
@@ -118,7 +118,7 @@ Some newer stations only accept a key that Jackery's cloud issues for each unit.
 | Explorer 2000 Plus, newer version (model code 27) | Yes, confirmed on a real station |
 | Explorer 1000 v2 (model code 8) | No, [reported](https://github.com/porcupin26/private_jack/issues/20) to work without one |
 | Explorer 1500 v2 (model code 21) | Unconfirmed, see [#12](https://github.com/porcupin26/private_jack/issues/12) |
-| Explorer 3600 Plus / HP3600 (model code 20) | Unconfirmed, see [#21](https://github.com/porcupin26/private_jack/issues/21) |
+| Explorer 3600 Plus / HP3600 (model code 20) | Yes, [reported](https://github.com/porcupin26/private_jack/issues/21) on one station |
 | Explorer 2000 v2 and 3000 v2 | Unconfirmed, see [#11](https://github.com/porcupin26/private_jack/issues/11) |
 
 **Why it's needed**
@@ -200,6 +200,10 @@ The integration polls the device every **30 seconds** by default. Each poll esta
 - The Jackery app can keep the BLE connection even when it is set to use Wi-Fi. The unit stops advertising while anything is connected, so turn off Bluetooth on the phone (or force-quit the app) and check that the unit's Bluetooth icon is blinking
 - On Explorer Plus models, Wi-Fi and Bluetooth switch off automatically if no device connects within 2 hours of power-on (the Bluetooth icon goes dark). Hold the **USB** and **AC** buttons together until the Wi-Fi and Bluetooth icons light up to turn them back on
 - To clear a stored Wi-Fi network and the app binding, hold **POWER** and **USB** together for about 5 seconds. The unit reboots (AC outputs may briefly drop) and the app account is unbound
+
+### Station listed without a serial number
+
+If the list shows only `HT (address)` without `SN:`, Home Assistant hasn't received the station's serial number and model, so setup may not work. Restart the whole Home Assistant system, not just Home Assistant itself, then add the station again. If it was already added this way, remove it first.
 
 ### Connection drops or timeouts
 

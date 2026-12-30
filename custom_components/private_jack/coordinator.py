@@ -27,6 +27,7 @@ from .const import (
 )
 from .lib.ble_client import JackeryBleClient, JackeryDevice
 from .lib.commands import CLOUD_KEY_ACTIONS, ActionId, CloudKeyCommandBuilder, CommandBuilder
+from .lib.crypto import uses_cloud_protocol
 from .lib.parser import DeviceDataParser
 
 _LOGGER = logging.getLogger(__name__)
@@ -53,7 +54,7 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._control_lock = asyncio.Lock()
         self._bluetooth_key: Optional[str] = config_data.get(CONF_BLUETOOTH_KEY)
         self._command_builder = (
-            CloudKeyCommandBuilder(self._device_type) if self._bluetooth_key
+            CloudKeyCommandBuilder(self._device_type) if self.uses_cloud_protocol
             else CommandBuilder(self._device_type)
         )
         self._parser = DeviceDataParser(self._device_type)
@@ -76,9 +77,9 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return self._model_code
 
     @property
-    def uses_bluetooth_key(self) -> bool:
+    def uses_cloud_protocol(self) -> bool:
         """Return True for newer stations, which report every setting they support."""
-        return bool(self._bluetooth_key)
+        return uses_cloud_protocol(self._bluetooth_key, self._model_code)
 
     @property
     def command_builder(self) -> CommandBuilder:
@@ -153,9 +154,12 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._connected = False
             raise UpdateFailed(f"Communication error: {err}") from err
 
-        if self._bluetooth_key:
-            if not responses and self._client.decryption_failed:
-                raise UpdateFailed("Could not decrypt the reply. Check the Bluetooth key")
+        if not responses and self._client.decryption_failed:
+            raise UpdateFailed(
+                "Could not decrypt the reply. Check the Bluetooth key" if self._bluetooth_key
+                else "Could not decrypt the reply. This station may need a Bluetooth key"
+            )
+        if self.uses_cloud_protocol:
             # Changes are also pushed on their own; those alone are not a full status.
             status_action = CLOUD_KEY_ACTIONS[ActionId.DEVICE_PROPERTY]
             if not any(response.get("_actionId") == status_action for response in responses):

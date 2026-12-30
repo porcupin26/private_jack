@@ -206,9 +206,15 @@ class CloudKeyEncryption:
 
 # HP3600 (code 20) and E1500V2 (code 21) use AES. Codes in neither set are auto-detected.
 AES_MODEL_CODES = {20, 21}
+# They may need the key issued by Jackery's cloud, but keep the older message format.
 # These only answer to the key issued by Jackery's cloud, using CloudKeyEncryption.
 CLOUD_KEY_MODEL_CODES = {27}
 RC4_MODEL_CODES = {1, 2, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 22}
+
+
+def uses_cloud_protocol(bluetooth_key: Optional[str], model_code: Optional[int]) -> bool:
+    """Return True if a station with this key also uses the newer message format."""
+    return bool(bluetooth_key) and model_code not in AES_MODEL_CODES
 
 
 class EncryptionType:

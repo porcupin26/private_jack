@@ -189,7 +189,7 @@ async def async_setup_entry(
             enabled_default=description.key not in disabled_keys,
         )
         for description in ALL_SENSOR_DESCRIPTIONS
-        if not coordinator.uses_bluetooth_key
+        if not coordinator.uses_cloud_protocol
         or description.key == "_solar_input"
         or description.key in (coordinator.data or {})
     ]

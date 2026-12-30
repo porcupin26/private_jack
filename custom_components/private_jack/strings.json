@@ -10,14 +10,14 @@
       },
       "bluetooth_key": {
         "title": "Bluetooth key",
-        "description": "Newer stations only accept a key issued by Jackery for that unit. The README explains how to get it. Leave this empty to try the automatic key; that does not work for model code 27.",
+        "description": "Newer stations only accept a key issued by Jackery for that unit. The README explains how to get it. Leave this empty to try the automatic key; that does not work for model code 27, and may not for 20 and 21.",
         "data": {
           "bluetooth_key": "Bluetooth key"
         }
       },
       "reconfigure": {
         "title": "Bluetooth key",
-        "description": "Newer stations only accept a key issued by Jackery for that unit. The README explains how to get it. Leave this empty to try the automatic key; that does not work for model code 27.",
+        "description": "Newer stations only accept a key issued by Jackery for that unit. The README explains how to get it. Leave this empty to try the automatic key; that does not work for model code 27, and may not for 20 and 21.",
         "data": {
           "bluetooth_key": "Bluetooth key"
         }
@@ -30,6 +30,7 @@
     "error": {
       "scan_failed": "Bluetooth scan failed. Make sure Bluetooth is enabled.",
       "no_devices_found": "No Jackery devices found. Make sure the device is powered on and nearby.",
+      "not_identified": "The station did not send its serial number and model, so setup may not work. Best is to close this, restart the whole Home Assistant system (not just Home Assistant) and add the station again. You can also continue anyway.",
       "key_required": "This model needs its Bluetooth key.",
       "invalid_key": "This is not a valid Bluetooth key. Copy the whole value, including any = at the end."
     }
