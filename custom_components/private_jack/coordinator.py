@@ -24,6 +24,7 @@ from .const import (
     CONF_BLUETOOTH_KEY,
     CONF_MODEL_CODE,
     DEFAULT_UPDATE_INTERVAL,
+    MAX_FAILED_POLLS,
 )
 from .lib.ble_client import JackeryBleClient, JackeryDevice
 from .lib.commands import CLOUD_KEY_ACTIONS, ActionId, CloudKeyCommandBuilder, CommandBuilder
@@ -59,6 +60,11 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self._parser = DeviceDataParser(self._device_type)
         self._connected = False
+        self.failed_polls = 0
+        self.last_error: Optional[str] = None
+        # When the current data was read; unchanged while old values are kept.
+        self.last_reading: Optional[float] = None
+        self._sent_states: dict[str, tuple[int, float]] = {}
 
     @property
     def device_name(self) -> str:
@@ -80,6 +86,10 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def uses_cloud_protocol(self) -> bool:
         """Return True for newer stations, which report every setting they support."""
         return uses_cloud_protocol(self._bluetooth_key, self._model_code)
+
+    @property
+    def client(self) -> Optional[JackeryBleClient]:
+        return self._client
 
     @property
     def command_builder(self) -> CommandBuilder:
@@ -138,7 +148,31 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return True
 
     async def _async_update_data(self) -> dict[str, Any]:
-        """Fetch data from the device."""
+        """Fetch data from the device, keeping the last values through short dropouts."""
+        started = time.monotonic()
+        try:
+            data = await self._fetch_data()
+        except UpdateFailed as err:
+            self.failed_polls += 1
+            self.last_error = str(err)
+            if self.data is None or self.failed_polls >= MAX_FAILED_POLLS:
+                raise
+            _LOGGER.debug(
+                "Poll failed (%d/%d), keeping the last values: %s",
+                self.failed_polls, MAX_FAILED_POLLS, err,
+            )
+            return self.data
+        self.failed_polls = 0
+        self.last_error = None
+        self.last_reading = time.monotonic()
+        # A command sent during this poll may be newer than the status it returned.
+        self._sent_states = {
+            key: sent for key, sent in self._sent_states.items() if sent[1] >= started
+        }
+        return {**data, **{key: value for key, (value, _) in self._sent_states.items()}}
+
+    async def _fetch_data(self) -> dict[str, Any]:
+        """Read the status from the device."""
         try:
             await self._ensure_connected()
         except Exception as err:
@@ -150,7 +184,7 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             responses = await self._client.send_command_collect_all(
                 cmd, timeout=5.0, collect_time=2.0
             )
-        except RuntimeError as err:
+        except Exception as err:
             self._connected = False
             raise UpdateFailed(f"Communication error: {err}") from err
 
@@ -196,9 +230,17 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return merged_data
 
     async def send_control_command(
-        self, command_hex: str, *, expected_state: tuple[str, int] | None = None
+        self,
+        command_hex: str,
+        *,
+        new_state: tuple[str, int] | None = None,
+        expected_state: tuple[str, int] | None = None,
     ) -> bool:
-        """Send a control command and optionally confirm it against fresh device status."""
+        """Send a control command.
+
+        new_state is shown right away, until the next status replaces it. expected_state is
+        confirmed against a fresh status instead.
+        """
         try:
             # HA serializes polls; keep the next control write behind this one's readback.
             async with self._control_lock:
@@ -211,6 +253,13 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         translation_key="control_send_failed",
                         translation_placeholders={"device": self.device_name},
                     ) from err
+
+                if new_state is not None:
+                    key, value = new_state
+                    self._sent_states[key] = (value, time.monotonic())
+                    if self.data is not None:
+                        self.data = {**self.data, key: value}
+                        self.async_update_listeners()
 
                 await asyncio.sleep(0.5)
                 if expected_state is not None:
@@ -235,7 +284,8 @@ class JackeryBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return False
 
     async def async_shutdown(self) -> None:
-        """Disconnect on shutdown."""
+        """Stop polling and disconnect."""
+        await super().async_shutdown()
         async with self._connect_lock:
             if self._client:
                 await self._client.disconnect()

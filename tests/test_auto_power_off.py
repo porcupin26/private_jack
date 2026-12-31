@@ -23,7 +23,9 @@ OPTIONS = [(0, "Never"), (120, "2 hours"), (480, "8 hours"), (720, "12 hours"), 
 async def setup_selects(tmp_path, status):
     hass = HomeAssistant(str(tmp_path))
     frame.async_setup(hass)
-    entry = SimpleNamespace(entry_id="test", data={CONF_DEVICE_ADDRESS: "00:00:00:00:00:01"})
+    entry = SimpleNamespace(
+        entry_id="test", data={CONF_DEVICE_ADDRESS: "00:00:00:00:00:01"}, async_on_unload=Mock(),
+    )
     coordinator = JackeryBleCoordinator(hass, entry.data)
     client = Mock(spec=JackeryBleClient, is_connected=True)
     coordinator._client = client

@@ -52,6 +52,9 @@
       "ac_output_frequency": { "name": "AC Output Frequency" },
       "energy_saving": { "name": "Energy Saving Timer" },
       "error_code": { "name": "Error Code" },
+      "input_energy": { "name": "Input Energy" },
+      "output_energy": { "name": "Output Energy" },
+      "solar_energy": { "name": "Solar Energy" },
       "bluetooth_signal": { "name": "Bluetooth Signal" }
     },
     "switch": {

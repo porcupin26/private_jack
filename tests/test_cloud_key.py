@@ -82,7 +82,7 @@ def setup(monkeypatch, tmp_path):
         monkeypatch.setattr(module, "establish_connection", AsyncMock(return_value=station.transport))
         data = {"device_address": "test", "model_code": 27, "bluetooth_key": key}
         coordinator = module.JackeryBleCoordinator(hass, data)
-        entry = SimpleNamespace(entry_id="test", data=data)
+        entry = SimpleNamespace(entry_id="test", data=data, async_on_unload=Mock())
         hass.data[DOMAIN] = {"test": coordinator}
         return coordinator, entry
 
@@ -116,7 +116,7 @@ async def test_status_and_entities(setup):
     await switch.async_setup_entry(coordinator.hass, entry, switches.extend)
     await sensor.async_setup_entry(coordinator.hass, entry, sensors.extend)
     assert {s.entity_description.key for s in switches} == {"ac_output_1", "ac_output_2", "dc_output"}
-    values = {s.entity_description.key: s.native_value for s in sensors if hasattr(s, "entity_description")}
+    values = {s.entity_description.key: s.native_value for s in sensors if type(s) is sensor.JackeryBleSensor}
     assert values == {"rb": 80, "ip": 5, "op": 10, "acip": 0, "_solar_input": 5, "acov": 229.7}
 
     by_key = {s.entity_description.key: s for s in switches}

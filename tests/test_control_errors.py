@@ -26,11 +26,12 @@ async def controls(tmp_path):
     frame.async_setup(hass)
     entry = SimpleNamespace(entry_id="test", data={
         CONF_DEVICE_ADDRESS: "00:00:00:00:00:01", CONF_DEVICE_NAME: "Test station",
-    })
+    }, async_on_unload=Mock())
     coordinator = JackeryBleCoordinator(hass, entry.data)
     client = Mock(spec=JackeryBleClient, is_connected=True)
     client.send_command.return_value = None
     coordinator._client = client
+    coordinator.data = {"oac": 0, "lm": 0}
     hass.data[DOMAIN] = {entry.entry_id: coordinator}
     entities = []
     await switch.async_setup_entry(hass, entry, entities.extend)

@@ -12,6 +12,8 @@ CONF_MODEL_CODE = "model_code"
 
 DEFAULT_SCAN_TIMEOUT = 10.0
 DEFAULT_UPDATE_INTERVAL = 30
+# Failed polls in a row before entities become unavailable. Until then they keep their last values.
+MAX_FAILED_POLLS = 5
 
 LIGHT_MODE_OFF = 0
 LIGHT_MODE_LOW = 1

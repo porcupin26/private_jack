@@ -20,7 +20,9 @@ The **Explorer 1000 v2** (JE-1000D, model code 8) is [reported](https://github.c
 - Switch controls for AC, DC, USB, car output, UPS mode, and super charge
 - Select controls for light mode, charge mode, battery save, and energy saving timer
 - Automatic time sync on connection
-- Auto-reconnect on connection loss with retry logic
+- Auto-reconnect on connection loss with retry logic; short dropouts don't make entities unavailable
+- Energy totals (kWh) for Home Assistant's Energy Dashboard
+- Diagnostics download for bug reports, without your keys, serial number or address
 - Bluetooth signal diagnostic sensor (disabled by default): signal strength at the last connect and the adapter or Bluetooth proxy holding the connection
 
 ## Supported Devices
@@ -147,6 +149,8 @@ If one of the unconfirmed stations above connects but its replies can't be decry
 
 ## Entities
 
+Only the entities your station reports a value for are added. If one shows as no longer provided after an update, your station never reported it and you can delete it.
+
 ### Sensors
 
 | Entity | Description | Unit |
@@ -160,8 +164,13 @@ If one of the unconfirmed stations above connects but its replies can't be decry
 | DC/Solar Input Power | Solar panel / DC input | W |
 | AC Output Voltage | AC output voltage | V |
 | AC Output Frequency | AC output frequency | Hz |
+| Input Energy | Total energy taken in, from all inputs | kWh |
+| Output Energy | Total energy delivered | kWh |
+| Solar Energy | Total energy from solar and other DC inputs | kWh |
 | Energy Saving Timer | Idle output timer setting | min |
 | Error Code | Device error code (0 = no error) | - |
+
+**Energy totals** are calculated from the power readings every 30 seconds, so they are estimates. They start at zero, continue after a restart, and leave out gaps of more than 5 minutes. In the Energy Dashboard, use Input Energy and Output Energy for the battery, and Solar Energy for solar production.
 
 ### Switches
 
@@ -188,6 +197,8 @@ If one of the unconfirmed stations above connects but its replies can't be decry
 ## Polling Interval
 
 The integration polls the device every **30 seconds** by default. Each poll establishes or reuses a BLE connection, sends a status query, and collects the response.
+
+If a poll fails, entities keep their last values. They become unavailable after 5 failed polls in a row, which takes at least 2 minutes.
 
 ## Troubleshooting
 
@@ -223,6 +234,10 @@ If discovery completes but `ee02` is still missing, BlueZ may be using an old li
 - The device must be connected and responding to status queries before control commands will work
 - Some commands may not be supported by all models (e.g. UPS mode is not available on all devices)
 - Check logs for "Failed to send command" errors
+
+### Downloading diagnostics
+
+Open **Settings > Devices & Services > Private Jack**, open the station's menu and choose **Download diagnostics**. The file shows the model, encryption type, last error and the numbers the station reports. Keys, the serial number, the address and any text values are removed, but look through it before you share it.
 
 ### Viewing debug logs
 
