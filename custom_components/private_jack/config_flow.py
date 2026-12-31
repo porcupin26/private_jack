@@ -60,6 +60,14 @@ class PrivateJackConfigFlow(ConfigFlow, domain=DOMAIN):
                 or device_info.get(CONF_MODEL_CODE) in RC4_MODEL_CODES
             ):
                 return self._create_entry()
+            if device_info.get(CONF_MODEL_CODE) is None:
+                _LOGGER.warning(
+                    "%s did not broadcast its serial number and model, so its key and message "
+                    "format are unknown. If it does not work, restart the whole Home Assistant "
+                    "system (not just Home Assistant), then remove the station and add it again",
+                    address,
+                )
+                return self._show_key_form("bluetooth_key", {"base": "not_identified"})
             return await self.async_step_bluetooth_key()
 
         # Scan for devices

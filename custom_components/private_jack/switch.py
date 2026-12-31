@@ -99,7 +99,7 @@ AC_LINE_KEYS = {"oacl1", "oacl2"}
 
 def _supported(coordinator: JackeryBleCoordinator, state_key: str) -> bool:
     """Newer stations report what they have; older ones get every switch except AC 1/2."""
-    if not coordinator.uses_bluetooth_key:
+    if not coordinator.uses_cloud_protocol:
         return state_key not in AC_LINE_KEYS
     data = coordinator.data or {}
     if state_key == "oac" and AC_LINE_KEYS & data.keys():

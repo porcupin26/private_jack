@@ -19,6 +19,7 @@ from .crypto import (
     CloudKeyEncryption,
     EncryptionType,
     get_encryption_handler,
+    uses_cloud_protocol,
 )
 from .crc import crc16
 
@@ -96,7 +97,9 @@ class JackeryBleClient:
                     name_upper.startswith(prefix) or prefix in name_upper
                     for prefix in JACKERY_DEVICE_NAMES
                 )
-            if is_jackery and device.address not in devices_dict:
+            known = devices_dict.get(device.address)
+            # Some broadcasts lack the identifying data, so keep looking until one has it.
+            if is_jackery and (known is None or known.model_code is None):
                 device_type = "box" if "BOX" in name_upper else "portable"
                 mfr_data = dict(advertisement_data.manufacturer_data) if advertisement_data.manufacturer_data else None
                 svc_data = dict(advertisement_data.service_data) if advertisement_data.service_data else None
@@ -105,6 +108,8 @@ class JackeryBleClient:
                 model_code = None
                 if mfr_data and svc_data:
                     encryption_key, device_sn, model_code = self._extract_key_from_advertisement(mfr_data, svc_data)
+                if known is not None and model_code is None:
+                    return
                 rssi = advertisement_data.rssi if hasattr(advertisement_data, 'rssi') else -100
                 jackery_device = JackeryDevice(
                     name=name, address=device.address, rssi=rssi,
@@ -245,8 +250,11 @@ class JackeryBleClient:
 
     def _setup_encryption(self) -> None:
         """Configure encryption based on current settings."""
-        if self.bluetooth_key:
+        if uses_cloud_protocol(self.bluetooth_key, self.model_code):
             self.encryption = CloudKeyEncryption(self.bluetooth_key)
+            return
+        if self.bluetooth_key:
+            self.encryption = PortableAESEncryption(self.bluetooth_key, key_is_base64=True)
             return
         if not self.encryption_key:
             return
