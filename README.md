@@ -44,7 +44,7 @@ The **Explorer 1000 v2** (JE-1000D, model code 8) is [reported](https://github.c
 | 17 | E1500Ultra | N | N | Y | N | Y | N |
 | 18 | E1100Pro2 | Y | N | Y | Y | Y | Y |
 | 19 | HP3000 | Y | N | Y | N | Y | N |
-| 20 | HP3600 | Y | N | Y | N | Y | N |
+| 20 | HP3600 / Explorer 3600 Plus ([needs a key](#bluetooth-key-for-newer-models)) | Y | N | Y | N | N | Y |
 | 21 | E1500V2 | Y | N | Y | Y | Y | N |
 | 22 | HP5000Plus | Y | Y | Y | N | Y | N |
 | 27 | E2000Plus (newer version, [needs a key](#bluetooth-key-for-newer-models)) | Y | N | Y (2 outputs) | Y | ? | Y |
