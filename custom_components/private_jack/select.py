@@ -21,6 +21,7 @@ from .const import (
     TIMER_OPTIONS,
 )
 from .coordinator import JackeryBleCoordinator
+from .entity import add_reported_entities
 from .lib.commands import CommandBuilder
 
 _LOGGER = logging.getLogger(__name__)
@@ -95,12 +96,13 @@ async def async_setup_entry(
     """Set up Private Jack selects from a config entry."""
     coordinator: JackeryBleCoordinator = hass.data[DOMAIN][config_entry.entry_id]
 
-    entities = [
-        JackeryBleSelect(coordinator, description, config_entry)
-        for description in SELECT_DESCRIPTIONS
-        if description.supported(coordinator.data)
-    ]
-    async_add_entities(entities)
+    add_reported_entities(
+        coordinator, config_entry, async_add_entities, SELECT_DESCRIPTIONS,
+        lambda description, data: (
+            data.get(description.state_key) is not None and description.supported(data)
+        ),
+        lambda description: JackeryBleSelect(coordinator, description, config_entry),
+    )
 
 
 class JackeryBleSelect(CoordinatorEntity[JackeryBleCoordinator], SelectEntity):
@@ -166,4 +168,6 @@ class JackeryBleSelect(CoordinatorEntity[JackeryBleCoordinator], SelectEntity):
                     translation_domain=DOMAIN, translation_key="auto_power_off_unconfirmed"
                 )
             return
-        await self.coordinator.send_control_command(cmd)
+        await self.coordinator.send_control_command(
+            cmd, new_state=(self.entity_description.state_key, value)
+        )

@@ -12,6 +12,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, CONF_DEVICE_ADDRESS, CONF_DEVICE_NAME
 from .coordinator import JackeryBleCoordinator
+from .entity import add_reported_entities
 from .lib.commands import CommandBuilder
 
 _LOGGER = logging.getLogger(__name__)
@@ -97,14 +98,11 @@ SWITCH_DESCRIPTIONS: list[JackerySwitchEntityDescription] = [
 AC_LINE_KEYS = {"oacl1", "oacl2"}
 
 
-def _supported(coordinator: JackeryBleCoordinator, state_key: str) -> bool:
-    """Newer stations report what they have; older ones get every switch except AC 1/2."""
-    if not coordinator.uses_cloud_protocol:
-        return state_key not in AC_LINE_KEYS
-    data = coordinator.data or {}
-    if state_key == "oac" and AC_LINE_KEYS & data.keys():
+def _reported(description: JackerySwitchEntityDescription, data: dict[str, Any]) -> bool:
+    """Stations with a switch for each AC output don't need the combined one."""
+    if description.state_key == "oac" and AC_LINE_KEYS & data.keys():
         return False
-    return state_key in data
+    return data.get(description.state_key) is not None
 
 
 async def async_setup_entry(
@@ -115,12 +113,10 @@ async def async_setup_entry(
     """Set up Private Jack switches from a config entry."""
     coordinator: JackeryBleCoordinator = hass.data[DOMAIN][config_entry.entry_id]
 
-    entities = [
-        JackeryBleSwitch(coordinator, description, config_entry)
-        for description in SWITCH_DESCRIPTIONS
-        if _supported(coordinator, description.state_key)
-    ]
-    async_add_entities(entities)
+    add_reported_entities(
+        coordinator, config_entry, async_add_entities, SWITCH_DESCRIPTIONS, _reported,
+        lambda description: JackeryBleSwitch(coordinator, description, config_entry),
+    )
 
 
 class JackeryBleSwitch(CoordinatorEntity[JackeryBleCoordinator], SwitchEntity):
@@ -164,9 +160,13 @@ class JackeryBleSwitch(CoordinatorEntity[JackeryBleCoordinator], SwitchEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the switch on."""
         cmd = self.entity_description.command_on(self.coordinator.command_builder)
-        await self.coordinator.send_control_command(cmd)
+        await self.coordinator.send_control_command(
+            cmd, new_state=(self.entity_description.state_key, 1)
+        )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the switch off."""
         cmd = self.entity_description.command_off(self.coordinator.command_builder)
-        await self.coordinator.send_control_command(cmd)
+        await self.coordinator.send_control_command(
+            cmd, new_state=(self.entity_description.state_key, 0)
+        )

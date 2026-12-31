@@ -1,10 +1,13 @@
 """Sensor platform for Private Jack integration."""
 
 import logging
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components import bluetooth
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
@@ -16,17 +19,19 @@ from homeassistant.const import (
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
     UnitOfElectricPotential,
+    UnitOfEnergy,
     UnitOfFrequency,
     UnitOfPower,
     UnitOfTemperature,
     UnitOfTime,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, CONF_DEVICE_ADDRESS, CONF_DEVICE_NAME
 from .coordinator import JackeryBleCoordinator
+from .entity import add_reported_entities
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -159,6 +164,39 @@ VALUE_TRANSFORMS = {
 }
 
 
+def _solar_input(data: dict[str, Any]) -> int | None:
+    """Return the input power that doesn't come from AC."""
+    total, ac = data.get("ip"), data.get("acip")
+    return None if total is None or ac is None else max(total - ac, 0)
+
+
+@dataclass(frozen=True, kw_only=True)
+class JackeryEnergySensorEntityDescription(SensorEntityDescription):
+    """Describes an energy total calculated from a power reading."""
+
+    power_fn: Callable[[dict[str, Any]], float | None]
+    device_class: SensorDeviceClass = SensorDeviceClass.ENERGY
+    state_class: SensorStateClass = SensorStateClass.TOTAL_INCREASING
+    native_unit_of_measurement: str = UnitOfEnergy.KILO_WATT_HOUR
+    suggested_display_precision: int = 2
+
+
+ENERGY_SENSOR_DESCRIPTIONS: list[JackeryEnergySensorEntityDescription] = [
+    JackeryEnergySensorEntityDescription(
+        key="input_energy", translation_key="input_energy", power_fn=lambda data: data.get("ip"),
+    ),
+    JackeryEnergySensorEntityDescription(
+        key="output_energy", translation_key="output_energy", power_fn=lambda data: data.get("op"),
+    ),
+    JackeryEnergySensorEntityDescription(
+        key="solar_energy", translation_key="solar_energy", power_fn=_solar_input,
+    ),
+]
+
+# Longer gaps between readings are left out of the totals instead of being guessed.
+MAX_ENERGY_GAP = 300
+
+
 _PORTABLE_KEYS = {d.key for d in PORTABLE_SENSOR_DESCRIPTIONS}
 _BOX_KEYS = {d.key for d in BOX_SENSOR_DESCRIPTIONS}
 
@@ -183,18 +221,26 @@ async def async_setup_entry(
     else:
         disabled_keys = _BOX_KEYS
 
-    entities = [
-        JackeryBleSensor(
+    def is_reported(description: SensorEntityDescription, data: dict[str, Any]) -> bool:
+        if isinstance(description, JackeryEnergySensorEntityDescription):
+            return description.power_fn(data) is not None
+        if description.key == "_solar_input":
+            return _solar_input(data) is not None
+        return data.get(description.key) is not None
+
+    def create(description: SensorEntityDescription) -> SensorEntity:
+        if isinstance(description, JackeryEnergySensorEntityDescription):
+            return JackeryBleEnergySensor(coordinator, description, config_entry)
+        return JackeryBleSensor(
             coordinator, description, config_entry,
             enabled_default=description.key not in disabled_keys,
         )
-        for description in ALL_SENSOR_DESCRIPTIONS
-        if not coordinator.uses_cloud_protocol
-        or description.key == "_solar_input"
-        or description.key in (coordinator.data or {})
-    ]
-    entities.append(JackeryBleSignalSensor(coordinator, config_entry))
-    async_add_entities(entities)
+
+    async_add_entities([JackeryBleSignalSensor(coordinator, config_entry)])
+    add_reported_entities(
+        coordinator, config_entry, async_add_entities,
+        [*ALL_SENSOR_DESCRIPTIONS, *ENERGY_SENSOR_DESCRIPTIONS], is_reported, create,
+    )
 
 
 class JackeryBleSensor(CoordinatorEntity[JackeryBleCoordinator], SensorEntity):
@@ -230,11 +276,7 @@ class JackeryBleSensor(CoordinatorEntity[JackeryBleCoordinator], SensorEntity):
         key = self.entity_description.key
         # Computed sensor: solar input = total input - AC input
         if key == "_solar_input":
-            ip = self.coordinator.data.get("ip")
-            acip = self.coordinator.data.get("acip")
-            if ip is not None and acip is not None:
-                return max(ip - acip, 0)
-            return None
+            return _solar_input(self.coordinator.data)
         value = self.coordinator.data.get(key)
         if value is None:
             return None
@@ -247,6 +289,54 @@ class JackeryBleSensor(CoordinatorEntity[JackeryBleCoordinator], SensorEntity):
     def available(self) -> bool:
         """Return True if entity is available."""
         return self.coordinator.last_update_success and self.coordinator.data is not None
+
+
+class JackeryBleEnergySensor(JackeryBleSensor, RestoreSensor):
+    """Energy total, added up from the power at each reading."""
+
+    entity_description: JackeryEnergySensorEntityDescription
+
+    def __init__(
+        self,
+        coordinator: JackeryBleCoordinator,
+        description: JackeryEnergySensorEntityDescription,
+        config_entry: ConfigEntry,
+    ) -> None:
+        super().__init__(coordinator, description, config_entry)
+        self._energy = 0.0
+        self._last_reading: float | None = None
+        self._last_power: float | None = None
+
+    async def async_added_to_hass(self) -> None:
+        """Continue from the total before the restart."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_sensor_data()
+        if last is not None and last.native_value is not None:
+            self._energy = float(last.native_value)
+        self._add_reading()
+
+    def _add_reading(self) -> None:
+        reading = self.coordinator.last_reading
+        # Kept values from before a dropout are not a new reading.
+        if reading is None or reading == self._last_reading or self.coordinator.data is None:
+            return
+        power = self.entity_description.power_fn(self.coordinator.data)
+        if power is not None and self._last_power is not None:
+            seconds = reading - self._last_reading
+            if seconds <= MAX_ENERGY_GAP:
+                self._energy += (power + self._last_power) / 2 * seconds / 3_600_000
+        self._last_reading = reading
+        self._last_power = power
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._add_reading()
+        super()._handle_coordinator_update()
+
+    @property
+    def native_value(self) -> float:
+        """Return the total in kWh."""
+        return round(self._energy, 6)
 
 
 def _connected_via(address: str) -> str | None:
